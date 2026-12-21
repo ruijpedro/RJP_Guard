@@ -109,7 +109,9 @@ public class GuardNotificationListener extends NotificationListenerService {
                 result.reason + (trustedMode ? " • App confiável; conteúdo suspeito mantido em análise." : ""),
                 "Análise local RJP Guard • " + AppTrustStore.modeLabel(appMode),
                 "Alerta apresentado",
-                snippet(text.isEmpty() ? big : text)
+                snippet(text.isEmpty() ? big : text),
+                sbn.getPackageName(),
+                String.join("\n", SiteTrustRules.scan(combined, java.util.Collections.emptySet()).eligibleHosts)
         ));
         GuardStore.addHistory(this, level + " — " + appName + " — " + sender + " — " + result.reason);
     }
