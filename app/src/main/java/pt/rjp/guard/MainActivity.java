@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
         logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         root.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(172)));
 
-        TextView version = infoText("RJP Guard V4.0.1 • Alertas inteligentes");
+        TextView version = infoText("RJP Guard V4.0.2 • Alertas inteligentes");
         version.setGravity(Gravity.CENTER);
         root.addView(version);
 
@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
         root.addView(infoText("Decisões locais: " + GuardStore.safeCount(this) + " seguros • " + GuardStore.blockedCount(this) + " bloqueados/reportados. O Centro de Proteção não envia dados; apenas resume o estado deste telemóvel."));
 
         root.addView(sectionTitle("APPS CONFIÁVEIS / OBSERVADAS"));
-        root.addView(infoText("O RJP Guard identifica cada app pelo packageName real. A V4.0.1 distingue notificações informativas de pedidos de dinheiro, códigos e outras ações suspeitas. Alertas de risco forte continuam ativos."));
+        root.addView(infoText("O RJP Guard identifica cada app pelo packageName real. A V4.0.2 distingue notificações informativas de pedidos suspeitos. O ChatGPT é confiável por defeito: exemplos e respostas não geram alertas, exceto domínios reportados."));
         View observedAppsCard = infoCard("Apps observadas • tocar para abrir", String.valueOf(AppTrustStore.observedCount(this)));
         observedAppsCard.setClickable(true);
         observedAppsCard.setFocusable(true);
@@ -443,7 +443,7 @@ public class MainActivity extends Activity {
                 .setTitle(rule.label)
                 .setMessage("Identificador: " + rule.packageName
                         + "\n\nRecomendação RJP Guard: " + AppTrustStore.recommendationFor(rule.packageName)
-                        + "\n\nSISTEMA/CONFIÁVEL é indicado para Google Play e componentes oficiais. A V4.0.1 reduz avisos fracos em apps confiáveis, mas mantém alertas fortes, incluindo domínios reportados. Em WhatsApp/SMS/Telegram/email mantém-se a análise do conteúdo, mesmo em apps confiáveis."
+                        + "\n\nSISTEMA/CONFIÁVEL é indicado para Google Play e componentes oficiais. A V4.0.2 reduz avisos fracos em apps confiáveis, mas mantém alertas fortes, incluindo domínios reportados. Em WhatsApp/SMS/Telegram/email mantém-se a análise do conteúdo, mesmo em apps confiáveis. Para ChatGPT, CONFIÁVEL só alerta domínios reportados; podes escolher ANALISAR ou IGNORAR."
                         + "\n\nA escolha é guardada apenas neste telemóvel.")
                 .setSingleChoiceItems(modes, checked, (dialog, which) -> {
                     String mode;
