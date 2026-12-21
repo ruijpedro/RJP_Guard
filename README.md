@@ -1,3 +1,11 @@
+# RJP Guard V4.0.1 — Alertas inteligentes
+
+- Avisos informativos de pagamentos, transferências, códigos de verificação e atualizações deixam de ganhar risco por palavras isoladas.
+- Pedidos efetivos de credenciais, transferências, acesso remoto ou ligações perigosas continuam analisados.
+- Apps confiáveis reduzem avisos fracos, mas nunca ocultam risco forte. Apps de mensagens mantêm avisos de conteúdo, salvo decisão de número seguro para risco fraco.
+- Números seguros só são usados a partir do remetente, nunca de referências encontradas no corpo da notificação.
+- Testes de regressão e compilação em pull requests, sem criar artefactos de distribuição.
+
 # RJP Guard V4.0 — Data Intelligence Update
 
 Esta versão reforça as fontes gratuitas do RJP Guard sem depender do Sync.ME.
