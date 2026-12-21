@@ -4,6 +4,7 @@ import android.content.Context;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -19,7 +20,6 @@ public final class RiskAnalyzer {
         Result(Level l, String r, boolean reportedDomain) { level = l; reason = r; this.reportedDomain = reportedDomain; }
     }
 
-    private static final Pattern URL = Pattern.compile("(https?://|www\\.|\\b[a-z0-9][a-z0-9.-]*\\.(com|pt|net|org|xyz|top|info|click|live|site|online|shop|icu|buzz|link)\\b)", Pattern.CASE_INSENSITIVE);
     private static final Pattern SHORTENER = Pattern.compile("\\b(bit\\.ly|tinyurl\\.com|t\\.co|cutt\\.ly|rebrand\\.ly|is\\.gd)/", Pattern.CASE_INSENSITIVE);
     private static final Pattern PAYMENT_REQUEST = Pattern.compile("\\b(?:transfira|pague|deposite|envia dinheiro|envie dinheiro|enviar dinheiro|manda dinheiro|mande dinheiro|mandar dinheiro)\\b|\\b(?:faca|faz|fazer|efetue|efetuar|realize|realizar|autorize|autorizar|solicito|solicitamos|proceda|transfere|transferir|pagar|depositar)\\b[^.!?]{0,40}\\b(?:pagamento|transferencia|deposito|mb way|mbway)\\b");
     private static final Pattern CREDENTIAL_REQUEST = Pattern.compile("\\b(?:envie|envia|enviar|partilhe|partilha|partilhar|compartilhe|compartilhar|forneca|fornecer|indique|indicar|introduza|introduzir|digite|informe|comunique|comunicar|confirme|confirmar|valide|validar|atualize|atualizar|insira|inserir|solicito|solicitamos)\\b[^.!?]{0,55}\\b(?:codigo|pin|password|palavra passe|senha|token|otp|credenciais|dados bancarios|dados do cartao|numero do cartao|dados pessoais)\\b");
@@ -33,6 +33,11 @@ public final class RiskAnalyzer {
     public static Result analyze(String original) { return analyze(null, original); }
 
     public static Result analyze(Context context, String original) {
+        String badDomain = context == null || original == null ? "" : SpamDatabase.get(context).findSpamDomain(original);
+        return analyzeWithTrustedSites(original, TrustedSiteStore.all(context), badDomain);
+    }
+
+    static Result analyzeWithTrustedSites(String original, Set<String> trustedHosts, String badDomain) {
         if (original == null || original.trim().isEmpty()) return new Result(Level.SAFE,"Sem conteúdo para analisar.");
         String text = normalize(original);
         // Remove only the negated action, not the rest of the message: a later real
@@ -40,7 +45,8 @@ public final class RiskAnalyzer {
         String actionText = NEGATED_ACTION.matcher(text).replaceAll("aviso preventivo");
         int signals = 0;
         List<String> reasons = new ArrayList<>();
-        boolean link = URL.matcher(text).find();
+        SiteTrustRules.Scan links = SiteTrustRules.scan(original, trustedHosts);
+        boolean link = links.hasUntrustedLinks;
         boolean shortener = SHORTENER.matcher(text).find();
         boolean family = containsAny(text,"sou o teu filho","sou a tua filha","sou teu filho","sou tua filha","ola pai","ola mae");
         boolean changedNumber = containsAny(text,"mudei de numero","perdi o telemovel","parti o telemovel","este e o meu novo numero","tenho um novo numero") || (family && containsAny(text,"novo numero"));
@@ -61,7 +67,7 @@ public final class RiskAnalyzer {
         if (family && payment && !changedNumber) { signals += 2; reasons.add("pedido financeiro com referência familiar"); }
         if (payment) { signals += 2; reasons.add("pedido de pagamento ou transferência"); }
         if (credential) { signals += CREDENTIAL_SHARING.matcher(actionText).find() ? 4 : 3; reasons.add("pedido efetivo de código ou dados sensíveis"); }
-        if (suspiciousSituation && (link || payment || credential || urgency)) {
+        if (suspiciousSituation && (links.hasLinks || payment || credential || urgency)) {
             signals += 2; reasons.add("situação sensível acompanhada de pedido ou ligação");
         }
         if (knownEntity && (payment || credential || (linkRequest && (financialContext || suspiciousSituation)))) {
@@ -73,20 +79,18 @@ public final class RiskAnalyzer {
         if (urgency && (payment || credential || linkRequest || changedNumber || remote || suspiciousSituation)) {
             signals += 1; reasons.add("pressão para agir rapidamente");
         }
-        if (link) { signals += 1; reasons.add("contém ligação externa"); }
+        if (link) { signals += 1; reasons.add("contém ligação externa não confiável"); }
         if (shortener) { signals += 2; reasons.add("usa ligação encurtada que oculta o destino"); }
         if (promise) { signals += 2; reasons.add("promessa financeira ou prémio inesperado"); }
         if (remote) { signals += containsAny(actionText,"anydesk","teamviewer","acesso remoto","controlo remoto","ecra") ? 4 : 3; reasons.add("pedido de instalação ou acesso remoto"); }
-        boolean reportedDomain = false;
-        if (context != null) {
-            String badDomain = SpamDatabase.get(context).findSpamDomain(original);
-            if (!badDomain.isEmpty()) { reportedDomain = true; signals += 4; reasons.add("domínio reportado pela CallShield: " + badDomain); }
-        }
+        boolean reportedDomain = badDomain != null && !badDomain.isEmpty();
+        if (reportedDomain) { signals += 4; reasons.add("domínio reportado pela CallShield: " + badDomain); }
 
         Level level = signals >= 4 ? Level.SCAM : signals >= 2 ? Level.WARNING : Level.SAFE;
         String reason = level == Level.SAFE
                 ? "Não foram encontrados sinais suficientes de burla."
                 : "Detetado: " + joinReasons(reasons) + ".";
+        if (links.trustedLinkCount > 0) reason += " • Domínio(s) guardado(s): apenas o sinal fraco de ligação foi reduzido.";
         return new Result(level, reason, reportedDomain);
     }
 

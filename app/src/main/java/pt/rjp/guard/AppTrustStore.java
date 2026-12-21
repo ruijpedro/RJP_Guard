@@ -276,6 +276,15 @@ public final class AppTrustStore {
         return count;
     }
 
+    /** Stored trusted rules (automatic or explicitly chosen); ignored apps remain separate. */
+    public static List<AppRule> trusted(Context c) {
+        List<AppRule> result = new ArrayList<>();
+        for (AppRule rule : all(c)) {
+            if (MODE_TRUSTED.equals(rule.mode) || MODE_SYSTEM_TRUSTED.equals(rule.mode)) result.add(rule);
+        }
+        return result;
+    }
+
     public static int systemTrustedCount(Context c) {
         int count = 0;
         for (AppRule rule : all(c)) if (MODE_SYSTEM_TRUSTED.equals(rule.mode)) count++;

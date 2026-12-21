@@ -14,9 +14,17 @@ public final class AlertRecord {
     public final String source;
     public final String action;
     public final String snippet;
+    public final String appPackage;
+    public final String siteHosts;
 
     public AlertRecord(long timestamp, String channel, String sender, String number, String app,
                        String level, String reason, String source, String action, String snippet) {
+        this(timestamp, channel, sender, number, app, level, reason, source, action, snippet, "", "");
+    }
+
+    public AlertRecord(long timestamp, String channel, String sender, String number, String app,
+                       String level, String reason, String source, String action, String snippet,
+                       String appPackage, String siteHosts) {
         this.timestamp = timestamp;
         this.channel = clean(channel);
         this.sender = clean(sender);
@@ -27,6 +35,8 @@ public final class AlertRecord {
         this.source = clean(source);
         this.action = clean(action);
         this.snippet = clean(snippet);
+        this.appPackage = clean(appPackage);
+        this.siteHosts = clean(siteHosts);
     }
 
     public JSONObject toJson() throws JSONException {
@@ -41,6 +51,8 @@ public final class AlertRecord {
         o.put("source", source);
         o.put("action", action);
         o.put("snippet", snippet);
+        o.put("appPackage", appPackage);
+        o.put("siteHosts", siteHosts);
         return o;
     }
 
@@ -55,7 +67,9 @@ public final class AlertRecord {
                 o.optString("reason", ""),
                 o.optString("source", ""),
                 o.optString("action", ""),
-                o.optString("snippet", "")
+                o.optString("snippet", ""),
+                o.optString("appPackage", ""),
+                o.optString("siteHosts", "")
         );
     }
 
