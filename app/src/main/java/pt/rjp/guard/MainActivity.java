@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
         logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         root.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(172)));
 
-        TextView version = infoText("RJP Guard V4.0 • Data Intelligence Update");
+        TextView version = infoText("RJP Guard V4.0.1 • Alertas inteligentes");
         version.setGravity(Gravity.CENTER);
         root.addView(version);
 
@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
         root.addView(infoText("Decisões locais: " + GuardStore.safeCount(this) + " seguros • " + GuardStore.blockedCount(this) + " bloqueados/reportados. O Centro de Proteção não envia dados; apenas resume o estado deste telemóvel."));
 
         root.addView(sectionTitle("APPS CONFIÁVEIS / OBSERVADAS"));
-        root.addView(infoText("O RJP Guard identifica cada app pelo packageName real. A V4.0 mantém o reconhecimento de atualizações/instalações do Google Play e solicitações operacionais de apps que já marcaste como confiáveis, sem confundir essas notificações com ameaças."));
+        root.addView(infoText("O RJP Guard identifica cada app pelo packageName real. A V4.0.1 distingue notificações informativas de pedidos de dinheiro, códigos e outras ações suspeitas. Alertas de risco forte continuam ativos."));
         View observedAppsCard = infoCard("Apps observadas • tocar para abrir", String.valueOf(AppTrustStore.observedCount(this)));
         observedAppsCard.setClickable(true);
         observedAppsCard.setFocusable(true);
@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
         Button trustedApps = secondaryButton("⚙ GERIR APPS CONFIÁVEIS");
         trustedApps.setOnClickListener(v -> showTrustedAppsDialog());
         root.addView(trustedApps);
-        root.addView(infoText("Google Play Store, Google Play services e instaladores oficiais entram automaticamente como SISTEMA/CONFIÁVEL. A V4.0 distingue uma atualização/instalação segura de uma notificação normal e regista essa classificação. Numa app que marques como CONFIÁVEL, atualizações e operações benignas podem ser reconhecidas como seguras; WhatsApp/SMS/Telegram continuam a analisar o conteúdo porque uma app legítima pode transportar mensagens de terceiros."));
+        root.addView(infoText("Google Play Store, Google Play services e instaladores oficiais entram automaticamente como SISTEMA/CONFIÁVEL. Atualizações/instalações legítimas são registadas sem gerar alertas de burla. Numa app que marques como CONFIÁVEL, atualizações e operações benignas podem ser reconhecidas como seguras; WhatsApp/SMS/Telegram continuam a analisar o conteúdo porque uma app legítima pode transportar mensagens de terceiros."));
 
         root.addView(sectionTitle("FONTES DE PROTEÇÃO"));
         SpamDatabase spamDb = SpamDatabase.get(this);
@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
     private void analyzeMessage(String text) {
         if (text == null || text.trim().isEmpty()) { Toast.makeText(this, "Cola ou escreve uma mensagem.", Toast.LENGTH_SHORT).show(); return; }
         RiskAnalyzer.Result result = RiskAnalyzer.analyze(this, text);
-        String title = result.level == RiskAnalyzer.Level.SCAM ? "🔴 POSSÍVEL BURLA" : result.level == RiskAnalyzer.Level.WARNING ? "🟡 ATENÇÃO" : "🟢 SEGURO";
+        String title = result.level == RiskAnalyzer.Level.SCAM ? "🔴 POSSÍVEL BURLA" : result.level == RiskAnalyzer.Level.WARNING ? "🟡 ATENÇÃO" : "🟢 SEM INDÍCIOS SUFICIENTES";
         String guidance = result.level == RiskAnalyzer.Level.SCAM
                 ? "\n\nNÃO RESPONDA • NÃO ENVIE DINHEIRO • NÃO PARTILHE CÓDIGOS"
                 : result.level == RiskAnalyzer.Level.WARNING ? "\n\nConfirme o remetente por um canal conhecido antes de agir." : "";
@@ -433,7 +433,7 @@ public class MainActivity extends Activity {
         String[] modes = {
                 "👁️ OBSERVAR / ANALISAR normalmente",
                 "🟢 SISTEMA / CONFIÁVEL — não alertar notificações normais",
-                "🛡️ CONFIÁVEL — alertar só risco forte",
+                "🛡️ CONFIÁVEL — reduzir avisos fracos (exceto mensagens)",
                 "⚪ IGNORAR — não analisar notificações"
         };
         int checked = AppTrustStore.MODE_SYSTEM_TRUSTED.equals(rule.mode) ? 1
@@ -443,7 +443,7 @@ public class MainActivity extends Activity {
                 .setTitle(rule.label)
                 .setMessage("Identificador: " + rule.packageName
                         + "\n\nRecomendação RJP Guard: " + AppTrustStore.recommendationFor(rule.packageName)
-                        + "\n\nSISTEMA/CONFIÁVEL é indicado para Google Play e componentes oficiais. A V4.0 reconhece atualizações/instalações e não as transforma em ameaças. Em CONFIÁVEL, operações benignas também podem ser reconhecidas, mas padrões fortes continuam protegidos. Para WhatsApp/SMS/Telegram mantém-se a análise do conteúdo."
+                        + "\n\nSISTEMA/CONFIÁVEL é indicado para Google Play e componentes oficiais. A V4.0.1 reduz avisos fracos em apps confiáveis, mas mantém alertas fortes, incluindo domínios reportados. Em WhatsApp/SMS/Telegram/email mantém-se a análise do conteúdo, mesmo em apps confiáveis."
                         + "\n\nA escolha é guardada apenas neste telemóvel.")
                 .setSingleChoiceItems(modes, checked, (dialog, which) -> {
                     String mode;
@@ -601,7 +601,7 @@ public class MainActivity extends Activity {
         if (!alert.number.isEmpty()) {
             builder.setPositiveButton("✓ É SEGURO", (d, w) -> {
                 GuardStore.addSafe(this, alert.number);
-                Toast.makeText(this, "Número marcado como seguro. Alertas futuros deste número serão ignorados.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Número marcado como seguro. Nas notificações, a regra reduz avisos fracos; risco forte permanece ativo.", Toast.LENGTH_LONG).show();
                 render();
             });
             builder.setNeutralButton("Copiar número", (d, w) -> {
