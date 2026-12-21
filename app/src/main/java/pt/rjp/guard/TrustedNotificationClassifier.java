@@ -120,6 +120,14 @@ public final class TrustedNotificationClassifier {
         return Result.none();
     }
 
+    /** ChatGPT previews are generated information, not unsolicited messages.
+     * A reported domain still triggers an alert; ANALYZE is an explicit opt-in.
+     */
+    public static boolean shouldSuppressInformational(String packageName, String mode, boolean reportedDomain) {
+        return AppTrustStore.isInformationalPackage(packageName) && !reportedDomain
+                && (AppTrustStore.MODE_TRUSTED.equals(mode) || AppTrustStore.MODE_SYSTEM_TRUSTED.equals(mode));
+    }
+
     /** Trust suppresses only low-confidence warnings; messaging apps remain scrutinized. */
     public static boolean shouldSuppressWarning(RiskAnalyzer.Level level, boolean trustedMode,
                                                 boolean messaging, boolean safeSender) {
