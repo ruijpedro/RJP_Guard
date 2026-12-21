@@ -10,6 +10,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -29,7 +30,14 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 
@@ -96,7 +104,7 @@ public class MainActivity extends Activity {
         logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         root.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(172)));
 
-        TextView version = infoText("RJP Guard V4.0.2 • Alertas inteligentes");
+        TextView version = infoText("RJP Guard V4.1.0 • Listas de confiança");
         version.setGravity(Gravity.CENTER);
         root.addView(version);
 
@@ -129,7 +137,24 @@ public class MainActivity extends Activity {
         root.addView(statusCard("RJP Guard Community", communityOk ? "🟢 CARREGADA" : "🟡 SEM DADOS", communityOk));
         root.addView(infoText("Decisões locais: " + GuardStore.safeCount(this) + " seguros • " + GuardStore.blockedCount(this) + " bloqueados/reportados. O Centro de Proteção não envia dados; apenas resume o estado deste telemóvel."));
 
-        root.addView(sectionTitle("APPS CONFIÁVEIS / OBSERVADAS"));
+        root.addView(sectionTitle("APPS E SITES CONFIÁVEIS"));
+        root.addView(infoCard("Apps guardadas como confiáveis", String.valueOf(AppTrustStore.trusted(this).size())));
+        root.addView(infoCard("Sites guardados como confiáveis", String.valueOf(TrustedSiteStore.all(this).size())));
+        Button saveApp = actionButton("＋ ADICIONAR APP CONFIÁVEL");
+        saveApp.setOnClickListener(v -> showInstalledAppsPicker());
+        root.addView(saveApp);
+        Button savedApps = secondaryButton("VER APPS GUARDADAS");
+        savedApps.setOnClickListener(v -> showSavedAppsDialog());
+        root.addView(savedApps);
+        Button saveSite = actionButton("＋ ADICIONAR SITE CONFIÁVEL");
+        saveSite.setOnClickListener(v -> showAddSiteDialog());
+        root.addView(saveSite);
+        Button savedSites = secondaryButton("GERIR SITES CONFIÁVEIS");
+        savedSites.setOnClickListener(v -> showTrustedSitesDialog());
+        root.addView(savedSites);
+        root.addView(infoText("Os sites são guardados pelo domínio HTTPS exato. Um site guardado reduz apenas o aviso de ligação; pedidos suspeitos e domínios reportados continuam analisados."));
+
+        root.addView(sectionTitle("APPS OBSERVADAS"));
         root.addView(infoText("O RJP Guard identifica cada app pelo packageName real. A V4.0.2 distingue notificações informativas de pedidos suspeitos. O ChatGPT é confiável por defeito: exemplos e respostas não geram alertas, exceto domínios reportados."));
         View observedAppsCard = infoCard("Apps observadas • tocar para abrir", String.valueOf(AppTrustStore.observedCount(this)));
         observedAppsCard.setClickable(true);
@@ -252,7 +277,7 @@ public class MainActivity extends Activity {
         }
 
         root.addView(sectionTitle("HISTÓRICO DE ALERTAS"));
-        root.addView(infoText("Os alertas guardam localmente quem contactou: número quando disponível, remetente, app, data/hora e motivo. Toca num alerta para ver os detalhes."));
+        root.addView(infoText("Os alertas guardam localmente quem contactou, app, domínios detetados, data/hora e motivo. Toca num alerta para consultar, guardar uma app ou guardar um site."));
         List<AlertRecord> alerts = GuardStore.getAlerts(this);
         if (alerts.isEmpty()) {
             root.addView(infoText("Ainda não existem alertas identificados nesta versão."));
@@ -273,7 +298,7 @@ public class MainActivity extends Activity {
         }
 
         root.addView(sectionTitle("PRIVACIDADE"));
-        root.addView(infoText("Chamadas e mensagens são analisadas no próprio telemóvel. As regras de apps confiáveis também ficam apenas neste dispositivo. A rede é usada para atualizar as fontes configuradas e, apenas quando o utilizador confirma um reporte, enviar número + categoria + ID anónimo para a RJP Guard Community."));
+        root.addView(infoText("Chamadas e mensagens são analisadas no próprio telemóvel. As regras de apps e sites confiáveis também ficam apenas neste dispositivo. A rede é usada para atualizar as fontes configuradas e, apenas quando o utilizador confirma um reporte, enviar número + categoria + ID anónimo para a RJP Guard Community."));
         root.addView(infoText("A ANACOM classifica numeração; não certifica que uma chamada seja legítima. O caller ID pode ser falsificado (spoofing), por isso confirma pedidos sensíveis por um canal conhecido."));
 
         setContentView(scroll);
@@ -328,7 +353,12 @@ public class MainActivity extends Activity {
         String guidance = result.level == RiskAnalyzer.Level.SCAM
                 ? "\n\nNÃO RESPONDA • NÃO ENVIE DINHEIRO • NÃO PARTILHE CÓDIGOS"
                 : result.level == RiskAnalyzer.Level.WARNING ? "\n\nConfirme o remetente por um canal conhecido antes de agir." : "";
-        resultDialog(title, result.reason + guidance + "\n\nAnálise feita localmente pelo RJP Guard.");
+        List<String> hosts = SiteTrustRules.scan(text, Collections.emptySet()).eligibleHosts;
+        AlertDialog.Builder resultBox = new AlertDialog.Builder(this).setTitle(title)
+                .setMessage(result.reason + guidance + "\n\nAnálise feita localmente pelo RJP Guard.")
+                .setPositiveButton("OK", null);
+        if (!hosts.isEmpty()) resultBox.setNeutralButton("Guardar site", (d, w) -> showTrustSitePicker(hosts));
+        resultBox.show();
     }
 
     private void resultDialog(String title, String message) {
@@ -403,6 +433,153 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+
+    private void showInstalledAppsPicker() {
+        // Only apps with a launcher entry and apps already observed by the listener:
+        // no QUERY_ALL_PACKAGES permission or network requests.
+        Map<String, String> labelsByPackage = new HashMap<>();
+        for (AppTrustStore.AppRule rule : AppTrustStore.all(this)) labelsByPackage.put(rule.packageName, rule.label);
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        try {
+            for (ResolveInfo info : getPackageManager().queryIntentActivities(launcher, 0)) {
+                if (info.activityInfo == null || info.activityInfo.applicationInfo == null) continue;
+                String pkg = info.activityInfo.packageName;
+                String label = getPackageManager().getApplicationLabel(info.activityInfo.applicationInfo).toString();
+                if (pkg != null && !pkg.isEmpty()) labelsByPackage.put(pkg, label);
+            }
+        } catch (Exception ignored) {}
+        labelsByPackage.remove(getPackageName());
+        List<Map.Entry<String, String>> entries = new ArrayList<>(labelsByPackage.entrySet());
+        entries.sort(Comparator.comparing((Map.Entry<String, String> e) -> e.getValue().toLowerCase(Locale.ROOT))
+                .thenComparing(Map.Entry::getKey));
+        if (entries.isEmpty()) {
+            resultDialog("Adicionar app confiável", "Não foram encontradas apps visíveis ou observadas. Ativa a análise de notificações e tenta novamente.");
+            return;
+        }
+        String[] labels = new String[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            Map.Entry<String, String> e = entries.get(i);
+            labels[i] = e.getValue() + "\n" + e.getKey() + "\n" + AppTrustStore.modeLabel(AppTrustStore.modeFor(this, e.getKey()));
+        }
+        new AlertDialog.Builder(this).setTitle("Escolher app para confiar")
+                .setItems(labels, (d, w) -> confirmTrustApp(entries.get(w).getKey(), entries.get(w).getValue()))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private void confirmTrustApp(String pkg, String label) {
+        if (pkg == null || pkg.isEmpty() || pkg.equals(getPackageName())) return;
+        new AlertDialog.Builder(this).setTitle("Confiar em " + label + "?")
+                .setMessage("Aplicação: " + pkg + "\n\nOs avisos de risco fraco de notificações informativas são reduzidos. As mensagens de terceiros e os riscos fortes continuam analisados. Podes alterar esta escolha a qualquer momento.")
+                .setPositiveButton("Guardar", (d, w) -> {
+                    AppTrustStore.setMode(this, pkg, label, AppTrustStore.MODE_TRUSTED);
+                    boolean saved = AppTrustStore.MODE_TRUSTED.equals(AppTrustStore.modeFor(this, pkg));
+                    Toast.makeText(this, saved ? "App guardada como confiável." : "Não foi possível guardar a app.", Toast.LENGTH_SHORT).show();
+                    render();
+                }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void showSavedAppsDialog() {
+        List<AppTrustStore.AppRule> apps = AppTrustStore.trusted(this);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle("Apps guardadas como confiáveis")
+                .setPositiveButton("Adicionar", (d, w) -> showInstalledAppsPicker())
+                .setNegativeButton("Fechar", null);
+        if (apps.isEmpty()) builder.setMessage("Ainda não há apps guardadas/observadas como confiáveis.");
+        else {
+            String[] labels = new String[apps.size()];
+            for (int i = 0; i < apps.size(); i++) {
+                AppTrustStore.AppRule rule = apps.get(i);
+                labels[i] = rule.label + "\n" + rule.packageName + "\n" + (rule.userConfigured ? "Guardada por ti" : "Regra automática");
+            }
+            builder.setItems(labels, (d, w) -> showSavedAppActions(apps.get(w)));
+        }
+        builder.show();
+    }
+
+    private void showSavedAppActions(AppTrustStore.AppRule rule) {
+        new AlertDialog.Builder(this).setTitle(rule.label)
+                .setMessage(rule.packageName + "\n\n" + AppTrustStore.modeLabel(rule.mode))
+                .setPositiveButton("Alterar regra", (d, w) -> showAppModeDialog(rule))
+                .setNeutralButton("Retirar confiança", (d, w) -> {
+                    AppTrustStore.setMode(this, rule.packageName, rule.label, AppTrustStore.MODE_ANALYZE);
+                    Toast.makeText(this, "A app voltou a ser analisada normalmente.", Toast.LENGTH_SHORT).show();
+                    render();
+                    showSavedAppsDialog();
+                }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void showAddSiteDialog() {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        field.setHint("Ex.: https://exemplo.pt");
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), dp(4));
+        box.addView(field);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Adicionar site confiável")
+                .setMessage("Introduz o domínio ou um endereço HTTPS. Apenas o domínio exato será guardado, sem caminhos, palavras-passe ou parâmetros.")
+                .setView(box).setPositiveButton("Continuar", null).setNegativeButton("Cancelar", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String host = SiteTrustRules.canonicalHost(field.getText().toString());
+            if (host.isEmpty()) {
+                field.setError("Introduz um domínio válido ou um URL HTTPS.");
+                return;
+            }
+            dialog.dismiss();
+            confirmTrustSite(host);
+        }));
+        dialog.show();
+    }
+
+    private void showTrustSitePicker(List<String> candidates) {
+        List<String> sites = new ArrayList<>(new LinkedHashSet<>(candidates));
+        sites.removeIf(host -> host.isEmpty() || !host.equals(SiteTrustRules.canonicalHost(host)));
+        if (sites.isEmpty()) { showAddSiteDialog(); return; }
+        if (sites.size() == 1) { confirmTrustSite(sites.get(0)); return; }
+        new AlertDialog.Builder(this).setTitle("Escolhe o domínio para guardar")
+                .setItems(sites.toArray(new String[0]), (d, w) -> confirmTrustSite(sites.get(w)))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private void confirmTrustSite(String host) {
+        if (host.isEmpty() || !host.equals(SiteTrustRules.canonicalHost(host))) return;
+        String badDomain = SpamDatabase.get(this).findSpamDomain("https://" + host);
+        if (!badDomain.isEmpty()) {
+            resultDialog("Domínio reportado", "Este domínio consta da base de reputação (" + badDomain + "). Por segurança, não será guardado como confiável.");
+            return;
+        }
+        if (TrustedSiteStore.all(this).contains(host)) {
+            resultDialog("Site já guardado", host + " está na tua lista de sites confiáveis.");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Confiar neste domínio?")
+                .setMessage(host + "\n\nEsta decisão só reduz o sinal fraco da ligação HTTPS para este domínio exato. Não abrange subdomínios diferentes nem desativa alertas de pedidos suspeitos ou domínios reportados.")
+                .setPositiveButton("Guardar", (d, w) -> {
+                    boolean saved = TrustedSiteStore.add(this, host);
+                    Toast.makeText(this, saved ? "Site guardado como confiável." : "Não foi possível guardar o site.", Toast.LENGTH_SHORT).show();
+                    render();
+                }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void showTrustedSitesDialog() {
+        List<String> hosts = new ArrayList<>(TrustedSiteStore.all(this));
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle("Sites confiáveis")
+                .setPositiveButton("Adicionar", (d, w) -> showAddSiteDialog())
+                .setNegativeButton("Fechar", null);
+        if (hosts.isEmpty()) builder.setMessage("Ainda não guardaste sites nesta lista.");
+        else builder.setItems(hosts.toArray(new String[0]), (d, w) -> {
+            String host = hosts.get(w);
+            new AlertDialog.Builder(this).setTitle(host).setMessage("Retirar este domínio da lista de confiança?")
+                    .setPositiveButton("Remover", (removed, index) -> {
+                        boolean ok = TrustedSiteStore.remove(this, host);
+                        Toast.makeText(this, ok ? "Site removido." : "Não foi possível remover o site.", Toast.LENGTH_SHORT).show();
+                        render();
+                        showTrustedSitesDialog();
+                    }).setNegativeButton("Cancelar", (cancel, index) -> showTrustedSitesDialog()).show();
+        });
+        builder.show();
+    }
+
     private void showTrustedAppsDialog() {
         List<AppTrustStore.AppRule> apps = AppTrustStore.all(this);
         if (apps.isEmpty()) {
@@ -443,7 +620,7 @@ public class MainActivity extends Activity {
                 .setTitle(rule.label)
                 .setMessage("Identificador: " + rule.packageName
                         + "\n\nRecomendação RJP Guard: " + AppTrustStore.recommendationFor(rule.packageName)
-                        + "\n\nSISTEMA/CONFIÁVEL é indicado para Google Play e componentes oficiais. A V4.0.2 reduz avisos fracos em apps confiáveis, mas mantém alertas fortes, incluindo domínios reportados. Em WhatsApp/SMS/Telegram/email mantém-se a análise do conteúdo, mesmo em apps confiáveis. Para ChatGPT, CONFIÁVEL só alerta domínios reportados; podes escolher ANALISAR ou IGNORAR."
+                        + "\n\nSISTEMA/CONFIÁVEL é indicado para Google Play e componentes oficiais. A V4.1.0 reduz avisos fracos em apps confiáveis, mas mantém alertas fortes, incluindo domínios reportados. Em WhatsApp/SMS/Telegram/email mantém-se a análise do conteúdo, mesmo em apps confiáveis. Para ChatGPT, CONFIÁVEL só alerta domínios reportados; podes escolher ANALISAR ou IGNORAR."
                         + "\n\nA escolha é guardada apenas neste telemóvel.")
                 .setSingleChoiceItems(modes, checked, (dialog, which) -> {
                     String mode;
@@ -590,6 +767,8 @@ public class MainActivity extends Activity {
         if (!alert.number.isEmpty()) msg.append("\nNúmero: ").append(alert.number);
         if (!alert.sender.isEmpty()) msg.append("\nRemetente: ").append(alert.sender);
         if (!alert.app.isEmpty()) msg.append("\nApp/origem: ").append(alert.app);
+        if (!alert.appPackage.isEmpty()) msg.append("\nIdentificador: ").append(alert.appPackage);
+        if (!alert.siteHosts.isEmpty()) msg.append("\nDomínios: ").append(alert.siteHosts.replace("\n", ", "));
         if (!alert.source.isEmpty()) msg.append("\nFonte do alerta: ").append(alert.source);
         if (!alert.action.isEmpty()) msg.append("\nAção: ").append(alert.action);
         if (!alert.reason.isEmpty()) msg.append("\n\nMotivo: ").append(alert.reason);
@@ -615,7 +794,30 @@ public class MainActivity extends Activity {
         } else {
             builder.setPositiveButton("Fechar", null);
         }
-        builder.show();
+        LinearLayout trustActions = new LinearLayout(this);
+        trustActions.setOrientation(LinearLayout.VERTICAL);
+        trustActions.setPadding(dp(14), dp(0), dp(14), dp(8));
+        Button trustAppButton = null;
+        Button trustSiteButton = null;
+        if (!alert.appPackage.isEmpty()) {
+            trustAppButton = secondaryButton("CONFIAR NESTA APP");
+            trustActions.addView(trustAppButton);
+        }
+        if (!alert.siteHosts.isEmpty()) {
+            trustSiteButton = secondaryButton("GUARDAR SITE CONFIÁVEL");
+            trustActions.addView(trustSiteButton);
+        }
+        if (trustActions.getChildCount() > 0) builder.setView(trustActions);
+        AlertDialog dialog = builder.create();
+        if (trustAppButton != null) trustAppButton.setOnClickListener(v -> {
+            dialog.dismiss();
+            confirmTrustApp(alert.appPackage, alert.app.isEmpty() ? alert.appPackage : alert.app);
+        });
+        if (trustSiteButton != null) trustSiteButton.setOnClickListener(v -> {
+            dialog.dismiss();
+            showTrustSitePicker(Arrays.asList(alert.siteHosts.split("\\n")));
+        });
+        dialog.show();
     }
 
     private Button actionButton(String text) {
