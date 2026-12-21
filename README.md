@@ -1,3 +1,11 @@
+# RJP Guard V4.1.0 — Apps e sites confiáveis
+
+- Adicionar e gerir apps instaladas (launcher visível) ou observadas, com regras por identificador de pacote exato.
+- Lista local de sites confiáveis por domínio HTTPS exato, com validação, remoção e decisão individual por domínio. Não inclui automaticamente subdomínios, HTTP, URLs com credenciais ou portas não standard.
+- Guardar app ou domínio a partir de novos alertas e guardar site através da análise manual/Partilhar.
+- Confiança num site reduz apenas o sinal fraco de ligação: pedidos de credenciais, acesso remoto, domínios reportados e ligações diferentes mantêm a análise. Não filtra navegação geral no navegador.
+- Preserva histórico, números, preferências e regras existentes. Novos alertas guardam identificador da app e domínios, sem persistir caminhos/queries na lista de confiança.
+
 # RJP Guard V4.0.2 — Notificações informativas
 
 - O package oficial do ChatGPT (com.openai.chatgpt) entra no modo CONFIÁVEL por defeito; exemplos de burlas e respostas geradas não causam alertas de vocabulário.
