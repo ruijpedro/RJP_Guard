@@ -43,7 +43,8 @@ public final class TrustedNotificationClassifier {
 
         boolean systemTrusted = AppTrustStore.MODE_SYSTEM_TRUSTED.equals(appMode);
         boolean trusted = AppTrustStore.MODE_TRUSTED.equals(appMode);
-        boolean messaging = AppTrustStore.isMessagingPackage(pkg) || isMessageCategory(category);
+        boolean messaging = isMessagingNotification(pkg, notification);
+        if (messaging || (!trusted && !systemTrusted)) return Result.none();
 
         boolean playStore = "com.android.vending".equals(pkg);
         boolean playServices = "com.google.android.gms".equals(pkg) || "com.google.android.gsf".equals(pkg);
@@ -117,6 +118,17 @@ public final class TrustedNotificationClassifier {
         }
 
         return Result.none();
+    }
+
+    /** Trust suppresses only low-confidence warnings; messaging apps remain scrutinized. */
+    public static boolean shouldSuppressWarning(RiskAnalyzer.Level level, boolean trustedMode,
+                                                boolean messaging, boolean safeSender) {
+        return level == RiskAnalyzer.Level.WARNING && ((trustedMode && !messaging) || safeSender);
+    }
+
+    public static boolean isMessagingNotification(String packageName, Notification notification) {
+        return AppTrustStore.isMessagingPackage(packageName)
+                || isMessageCategory(notification == null ? "" : notification.category);
     }
 
     private static boolean isMessageCategory(String category) {

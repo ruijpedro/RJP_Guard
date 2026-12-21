@@ -46,65 +46,45 @@ public class GuardNotificationListener extends NotificationListenerService {
 
         String combined = (title + " " + text + " " + big + " " + subText).trim();
 
-        // V3.9: reconhecer explicitamente atualizações/instalações do Google Play
-        // e eventos operacionais de apps que o utilizador marcou como confiáveis.
-        // A decisão usa o packageName real e a categoria da notificação; apps de
-        // mensagens não beneficiam desta exceção porque podem transportar fraude.
+        if (combined.length() < 8) return;
+        // Score the content before applying trust exceptions. A reported domain
+        // or other strong fraud pattern must not be hidden by a trusted app.
+        RiskAnalyzer.Result result = RiskAnalyzer.analyze(this, combined);
+        boolean messaging = TrustedNotificationClassifier.isMessagingNotification(sbn.getPackageName(), n);
+        boolean trustedMode = AppTrustStore.MODE_TRUSTED.equals(appMode)
+                || AppTrustStore.MODE_SYSTEM_TRUSTED.equals(appMode);
+
         TrustedNotificationClassifier.Result trustedEvent = TrustedNotificationClassifier.classify(
                 sbn.getPackageName(), appMode, n, combined);
-        if (trustedEvent.safe) {
-            AppTrustStore.recordSafeEvent(
-                    this,
-                    sbn.getPackageName(),
-                    appName,
-                    trustedEvent.verdict,
-                    trustedEvent.reason,
-                    trustedEvent.update
-            );
+        if (trustedEvent.safe && result.level != RiskAnalyzer.Level.SCAM) {
+            AppTrustStore.recordSafeEvent(this, sbn.getPackageName(), appName,
+                    trustedEvent.verdict, trustedEvent.reason, trustedEvent.update);
             return;
         }
 
-        // Componentes SISTEMA/CONFIÁVEL continuam sem gerar alertas para
-        // notificações normais. Quando a V3.9 reconhece uma atualização, fica
-        // registada acima com a classificação específica ATUALIZAÇÃO SEGURA.
-        if (AppTrustStore.MODE_SYSTEM_TRUSTED.equals(appMode)) {
-            if (!combined.isEmpty()) {
-                AppTrustStore.recordSafeEvent(
-                        this,
-                        sbn.getPackageName(),
-                        appName,
-                        "🟢 SISTEMA/CONFIÁVEL",
-                        "Notificação normal de componente de sistema/confiável.",
-                        false
-                );
-            }
+        // Safe numbers may suppress low-confidence warnings only when the number
+        // is the displayed sender (not an order/reference number in the body).
+        String senderNumber = PHONE_PATTERN.matcher(title.trim()).matches() ? extractNumber(title) : "";
+        if (senderNumber.isEmpty() && messaging) senderNumber = numberForUniqueContactName(title);
+        boolean safeSender = !senderNumber.isEmpty() && GuardStore.isSafe(this, senderNumber);
+        // Do not store a reference or order number as the sender's phone number.
+        String number = senderNumber;
+
+        boolean suppressedWarning = TrustedNotificationClassifier.shouldSuppressWarning(
+                result.level, trustedMode, messaging, safeSender);
+        boolean alertGenerated = result.level != RiskAnalyzer.Level.SAFE && !suppressedWarning;
+        if (result.level == RiskAnalyzer.Level.SAFE && trustedMode && !messaging) {
+            AppTrustStore.recordSafeEvent(this, sbn.getPackageName(), appName,
+                    "🟢 NOTIFICAÇÃO SEM SINAIS DE BURLA",
+                    "Notificação habitual de app confiável, sem sinais suficientes de burla.", false);
             return;
         }
-
-        if (combined.length() < 8) return;
-
-        // V3.9 — respeitar a decisão local “É seguro” também nas mensagens/notificações.
-        String number = extractNumber(title);
-        if (number.isEmpty()) number = extractNumber(text);
-        if (number.isEmpty()) number = extractNumber(big);
-        if (number.isEmpty()) number = numberForUniqueContactName(title);
-        if (!number.isEmpty() && GuardStore.isSafe(this, number)) {
-            AppTrustStore.recordScrutiny(this, sbn.getPackageName(), appName, "🟢 NÚMERO SEGURO", false);
-            return;
-        }
-
-        RiskAnalyzer.Result result = RiskAnalyzer.analyze(this, combined);
-        boolean suppressedTrustedWarning = AppTrustStore.MODE_TRUSTED.equals(appMode) && result.level == RiskAnalyzer.Level.WARNING;
-        boolean alertGenerated = result.level != RiskAnalyzer.Level.SAFE && !suppressedTrustedWarning;
         String scrutinyVerdict = result.level == RiskAnalyzer.Level.SCAM
                 ? "🔴 POSSÍVEL BURLA"
-                : result.level == RiskAnalyzer.Level.WARNING ? "🟡 ATENÇÃO" : "🟢 SEGURO";
+                : suppressedWarning ? "🟢 AVISO FRACO SUPRIMIDO"
+                : result.level == RiskAnalyzer.Level.WARNING ? "🟡 ATENÇÃO" : "🟢 SEM SINAIS SUFICIENTES";
         AppTrustStore.recordScrutiny(this, sbn.getPackageName(), appName, scrutinyVerdict, alertGenerated);
-
-        if (result.level == RiskAnalyzer.Level.SAFE) return;
-        // Uma app marcada como confiável não gera avisos amarelos pouco conclusivos.
-        // Padrões fortes (POSSÍVEL BURLA) continuam a ser sinalizados.
-        if (suppressedTrustedWarning) return;
+        if (!alertGenerated) return;
 
         String sender = title.trim();
         if (sender.isEmpty()) sender = !number.isEmpty() ? number : "Remetente não identificado";
@@ -121,7 +101,7 @@ public class GuardNotificationListener extends NotificationListenerService {
                 number,
                 appName,
                 level,
-                result.reason + (AppTrustStore.MODE_TRUSTED.equals(appMode) ? " • App marcada como confiável; alerta mantido por padrão forte." : ""),
+                result.reason + (trustedMode ? " • App confiável; conteúdo suspeito mantido em análise." : ""),
                 "Análise local RJP Guard • " + AppTrustStore.modeLabel(appMode),
                 "Alerta apresentado",
                 snippet(text.isEmpty() ? big : text)
@@ -130,6 +110,7 @@ public class GuardNotificationListener extends NotificationListenerService {
     }
 
     private String stringExtra(Notification n, String key) {
+        if (n.extras == null) return "";
         CharSequence value = n.extras.getCharSequence(key, "");
         return value == null ? "" : value.toString().trim();
     }

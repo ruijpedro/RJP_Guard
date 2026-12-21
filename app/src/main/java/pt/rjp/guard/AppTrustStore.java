@@ -53,6 +53,15 @@ public final class AppTrustStore {
     private static final Set<String> MESSAGE_APPS = new HashSet<>();
     static {
         MESSAGE_APPS.add("com.whatsapp");
+        MESSAGE_APPS.add("com.whatsapp.w4b");
+        MESSAGE_APPS.add("org.thoughtcrime.securesms");
+        MESSAGE_APPS.add("org.thunderdog.challegram");
+        MESSAGE_APPS.add("com.viber.voip");
+        MESSAGE_APPS.add("com.discord");
+        MESSAGE_APPS.add("com.Slack");
+        MESSAGE_APPS.add("com.microsoft.teams");
+        MESSAGE_APPS.add("com.yahoo.mobile.client.android.mail");
+        MESSAGE_APPS.add("com.skype.raider");
         MESSAGE_APPS.add("org.telegram.messenger");
         MESSAGE_APPS.add("com.facebook.orca");
         MESSAGE_APPS.add("com.google.android.apps.messaging");
@@ -297,7 +306,7 @@ public final class AppTrustStore {
     public static String modeLabel(String mode) {
         String m = normalizeMode(mode);
         if (MODE_SYSTEM_TRUSTED.equals(m)) return "🟢 SISTEMA/CONFIÁVEL • não alertar notificações normais";
-        if (MODE_TRUSTED.equals(m)) return "🛡️ CONFIÁVEL • analisar só risco forte";
+        if (MODE_TRUSTED.equals(m)) return "🛡️ CONFIÁVEL • reduzir avisos fracos (exceto mensagens)";
         if (MODE_IGNORE.equals(m)) return "⚪ IGNORAR notificações";
         return "👁️ OBSERVAR / ANALISAR normalmente";
     }
