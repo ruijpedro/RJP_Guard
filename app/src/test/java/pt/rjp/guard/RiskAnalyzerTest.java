@@ -37,6 +37,17 @@ public class RiskAnalyzerTest {
         check(RiskAnalyzer.Level.WARNING, "Veja https://bit.ly/exemplo");
     }
 
+    @Test public void informationalAppPolicy() {
+        RiskAnalyzer.Result example = RiskAnalyzer.analyze("Exemplo de burla: envie o seu código SMS.");
+        assertEquals("Example alone looks suspicious", RiskAnalyzer.Level.SCAM, example.level);
+        assertTrue(AppTrustStore.isInformationalPackage("com.openai.chatgpt"));
+        assertTrue(TrustedNotificationClassifier.shouldSuppressInformational("com.openai.chatgpt", AppTrustStore.MODE_TRUSTED, example.reportedDomain));
+        assertFalse(TrustedNotificationClassifier.shouldSuppressInformational("com.openai.chatgpt", AppTrustStore.MODE_ANALYZE, false));
+        assertFalse(TrustedNotificationClassifier.shouldSuppressInformational("com.openai.chatgpt", AppTrustStore.MODE_TRUSTED, true));
+        assertFalse(TrustedNotificationClassifier.shouldSuppressInformational("com.whatsapp", AppTrustStore.MODE_TRUSTED, false));
+        assertFalse(TrustedNotificationClassifier.shouldSuppressInformational("fake.com.openai.chatgpt", AppTrustStore.MODE_TRUSTED, false));
+    }
+
     @Test public void trustNeverHidesStrongRiskOrMessagingWarnings() {
         assertTrue(TrustedNotificationClassifier.shouldSuppressWarning(RiskAnalyzer.Level.WARNING, true, false, false));
         assertFalse(TrustedNotificationClassifier.shouldSuppressWarning(RiskAnalyzer.Level.SCAM, true, false, false));
