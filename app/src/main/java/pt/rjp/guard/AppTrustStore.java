@@ -131,8 +131,8 @@ public final class AppTrustStore {
             }
 
             String mode = oldMode;
-            if (!userConfigured && isDefaultSystemTrustedPackage(pkg)) {
-                mode = MODE_SYSTEM_TRUSTED;
+            if (!userConfigured) {
+                mode = defaultModeForPackage(pkg);
             }
 
             item.put("label", label == null || label.trim().isEmpty() ? pkg : label.trim());
@@ -315,12 +315,20 @@ public final class AppTrustStore {
         return packageName != null && DEFAULT_SYSTEM_TRUSTED.contains(packageName.trim());
     }
 
+    /** Informative/generated output is not an unsolicited peer-to-peer message. */
+    public static boolean isInformationalPackage(String packageName) {
+        return "com.openai.chatgpt".equals(packageName);
+    }
+
     public static boolean isMessagingPackage(String packageName) {
         if (packageName == null) return false;
         return MESSAGE_APPS.contains(packageName.trim());
     }
 
     public static String recommendationFor(String packageName) {
+        if (isInformationalPackage(packageName)) {
+            return "CONFIÁVEL — respostas informativas; alertar apenas domínios reportados, salvo escolha manual por ANALISAR.";
+        }
         if (isDefaultSystemTrustedPackage(packageName)) {
             return "SISTEMA/CONFIÁVEL — origem oficial conhecida; não alertar notificações normais.";
         }
@@ -331,7 +339,8 @@ public final class AppTrustStore {
     }
 
     private static String defaultModeForPackage(String pkg) {
-        return isDefaultSystemTrustedPackage(pkg) ? MODE_SYSTEM_TRUSTED : MODE_ANALYZE;
+        return isDefaultSystemTrustedPackage(pkg) ? MODE_SYSTEM_TRUSTED
+                : isInformationalPackage(pkg) ? MODE_TRUSTED : MODE_ANALYZE;
     }
 
     private static AppRule toRule(String pkg, JSONObject item) {
