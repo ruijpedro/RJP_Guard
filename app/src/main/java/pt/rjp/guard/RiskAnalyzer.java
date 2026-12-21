@@ -11,7 +11,13 @@ import java.util.regex.Pattern;
 /** Local heuristic: score actionable requests and suspicious context, not isolated brand/status words. */
 public final class RiskAnalyzer {
     public enum Level { SAFE("SEGURO"), WARNING("ATENÇÃO"), SCAM("POSSÍVEL BURLA"); public final String label; Level(String l){label=l;} }
-    public static final class Result { public final Level level; public final String reason; Result(Level l,String r){level=l;reason=r;} }
+    public static final class Result {
+        public final Level level;
+        public final String reason;
+        public final boolean reportedDomain;
+        Result(Level l, String r) { this(l, r, false); }
+        Result(Level l, String r, boolean reportedDomain) { level = l; reason = r; this.reportedDomain = reportedDomain; }
+    }
 
     private static final Pattern URL = Pattern.compile("(https?://|www\\.|\\b[a-z0-9][a-z0-9.-]*\\.(com|pt|net|org|xyz|top|info|click|live|site|online|shop|icu|buzz|link)\\b)", Pattern.CASE_INSENSITIVE);
     private static final Pattern SHORTENER = Pattern.compile("\\b(bit\\.ly|tinyurl\\.com|t\\.co|cutt\\.ly|rebrand\\.ly|is\\.gd)/", Pattern.CASE_INSENSITIVE);
@@ -71,16 +77,17 @@ public final class RiskAnalyzer {
         if (shortener) { signals += 2; reasons.add("usa ligação encurtada que oculta o destino"); }
         if (promise) { signals += 2; reasons.add("promessa financeira ou prémio inesperado"); }
         if (remote) { signals += containsAny(actionText,"anydesk","teamviewer","acesso remoto","controlo remoto","ecra") ? 4 : 3; reasons.add("pedido de instalação ou acesso remoto"); }
+        boolean reportedDomain = false;
         if (context != null) {
             String badDomain = SpamDatabase.get(context).findSpamDomain(original);
-            if (!badDomain.isEmpty()) { signals += 4; reasons.add("domínio reportado pela CallShield: " + badDomain); }
+            if (!badDomain.isEmpty()) { reportedDomain = true; signals += 4; reasons.add("domínio reportado pela CallShield: " + badDomain); }
         }
 
         Level level = signals >= 4 ? Level.SCAM : signals >= 2 ? Level.WARNING : Level.SAFE;
         String reason = level == Level.SAFE
                 ? "Não foram encontrados sinais suficientes de burla."
                 : "Detetado: " + joinReasons(reasons) + ".";
-        return new Result(level, reason);
+        return new Result(level, reason, reportedDomain);
     }
 
     private static String normalize(String s) {
