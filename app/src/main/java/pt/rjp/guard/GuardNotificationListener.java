@@ -50,6 +50,11 @@ public class GuardNotificationListener extends NotificationListenerService {
         // Score the content before applying trust exceptions. A reported domain
         // or other strong fraud pattern must not be hidden by a trusted app.
         RiskAnalyzer.Result result = RiskAnalyzer.analyze(this, combined);
+        if (TrustedNotificationClassifier.shouldSuppressInformational(sbn.getPackageName(), appMode, result.reportedDomain)) {
+            AppTrustStore.recordScrutiny(this, sbn.getPackageName(), appName,
+                    "ℹ️ APP INFORMATIVA — SEM DOMÍNIO REPORTADO", false);
+            return;
+        }
         boolean messaging = TrustedNotificationClassifier.isMessagingNotification(sbn.getPackageName(), n);
         boolean trustedMode = AppTrustStore.MODE_TRUSTED.equals(appMode)
                 || AppTrustStore.MODE_SYSTEM_TRUSTED.equals(appMode);

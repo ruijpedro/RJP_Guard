@@ -1,3 +1,9 @@
+# RJP Guard V4.0.2 — Notificações informativas
+
+- O package oficial do ChatGPT (com.openai.chatgpt) entra no modo CONFIÁVEL por defeito; exemplos de burlas e respostas geradas não causam alertas de vocabulário.
+- Domínios reportados continuam a gerar alertas no modo CONFIÁVEL do ChatGPT. ANALISAR e IGNORAR permanecem disponíveis por decisão local; regras manuais anteriores são preservadas.
+- WhatsApp, SMS, email e outras apps mantêm a proteção anterior.
+
 # RJP Guard V4.0.1 — Alertas inteligentes
 
 - Avisos informativos de pagamentos, transferências, códigos de verificação e atualizações deixam de ganhar risco por palavras isoladas.
